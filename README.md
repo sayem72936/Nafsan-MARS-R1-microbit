@@ -434,3 +434,5 @@ robots or files, or using the code or designs commercially, needs written permis
 
 "NASA", "Curiosity" and "Perseverance" are named only to describe the style of the design. This is an
 independent hobby project and is not affiliated with or endorsed by NASA.
+
+BBC micro:bit is a trademark of the Micro:bit Educational Foundation. NAFSAN ROBOTICS is not connected with or endorsed by the Foundation.
