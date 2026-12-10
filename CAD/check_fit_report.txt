@@ -1,0 +1,66 @@
+NAFSAN MARS R1 - fit report
+============================================================
+1. Parts
+  [ok] 01_body                      150.0 x 113.0 x  60.0 mm, x1
+  [ok] 02_deck                      150.0 x 106.0 x  21.7 mm, x1
+  [ok] 03_rocker_x2                 166.0 x  29.6 x   8.0 mm, x2
+  [ok] 04_bogie_x2                  124.0 x  33.5 x   8.0 mm, x2
+  [ok] 05_steering_bracket_x4        30.0 x  57.5 x  14.0 mm, x4
+  [ok] 06_wheel_leg_x6               28.0 x  80.0 x  54.8 mm, x6
+  [ok] 07_wheel_x6                   72.0 x  72.0 x  30.0 mm, x6
+  [ok] 08_mast                       26.0 x  26.0 x  72.6 mm, x1
+  [ok] 09_head_face_down             57.0 x  52.0 x  26.0 mm, x1
+  [ok] 10_diff_bar                   15.5 x 149.0 x   8.0 mm, x1
+  [ok] 11_diff_link_x2                6.0 x  41.0 x   6.0 mm, x2
+  [ok] 12_rtg                        39.4 x  39.4 x  67.5 mm, x1
+  [ok] 13_antenna                    37.0 x  32.0 x  20.3 mm, x1
+  [ok] 14_arm                        48.0 x  88.5 x  28.0 mm, x1
+2. Assembled rover (neutral pose)
+  [ok] 57 parts, no overlaps
+  [ok] micro:bit top 145 mm stays under the deck (148 mm)
+  [ok] micro:bit display and buttons A / B look out through the rear-wall window  (0.0 mm3 blocked)
+  [ok] micro:Driver ON / OFF lever inside the body (y -43, wall -50.5)
+3. Steering
+  [ok] FL: -45..+45 deg
+  [ok] RL: -45..+45 deg
+  [ok] FR: -45..+45 deg
+  [ok] RR: -45..+45 deg
+  [ok] pose: curve left
+  [ok] pose: spin
+  [ok] pose: all 45 deg
+  [ok] pose: all -45 deg
+4. Suspension
+  [ok] rocker -12, bogies -18/+18
+  [ok] rocker -12, bogies -18/+18, spin wheels
+  [ok] rocker -12, bogies +18/-18
+  [ok] rocker -12, bogies +18/-18, spin wheels
+  [ok] rocker -12, bogies +18/+18
+  [ok] rocker -12, bogies +18/+18, spin wheels
+  [ok] rocker -12, bogies -18/-18
+  [ok] rocker -12, bogies -18/-18, spin wheels
+  [ok] rocker +12, bogies -18/+18
+  [ok] rocker +12, bogies -18/+18, spin wheels
+  [ok] rocker +12, bogies +18/-18
+  [ok] rocker +12, bogies +18/-18, spin wheels
+  [ok] rocker +12, bogies +18/+18
+  [ok] rocker +12, bogies +18/+18, spin wheels
+  [ok] rocker +12, bogies -18/-18
+  [ok] rocker +12, bogies -18/-18, spin wheels
+5. Camera mast
+  [ok] pan -80..80, tilt -30..35
+6. Ground
+  [ok] all 6 wheels on the ground (neutral)
+  [ok] ground clearance under the body 88 mm, lowest non-wheel part 88 mm
+  [ok] wheel legs / motors 21 mm above the ground
+     30 mm rock under FL: body  +5.2 mm, pitch  +5.6, roll  +2.6, rocker  +5.6, bogies -11.2/ +0.0 deg
+     30 mm rock under ML: body  +2.9 mm, pitch  -1.8, roll  +1.6, rocker  -1.8, bogies +17.2/ -0.0 deg
+     30 mm rock under RL: body  +3.2 mm, pitch  -2.0, roll  +1.8, rocker  -2.0, bogies -11.8/ -0.0 deg
+     30 mm rock under FR: body  +5.2 mm, pitch  +5.6, roll  -2.6, rocker  -5.6, bogies  +0.0/-11.2 deg
+     30 mm rock under MR: body  +2.9 mm, pitch  -1.8, roll  -1.6, rocker  +1.8, bogies  -0.0/+17.2 deg
+     30 mm rock under RR: body  +3.2 mm, pitch  -2.0, roll  -1.8, rocker  +2.0, bogies  -0.0/-11.8 deg
+  [ok] suspension solver: all wheels touch on a 30 mm rock  (worst 0.01 mm)
+  [ok] 30 mm rocks stay inside the tested range (rocker 12, bogie 18 deg)
+7. Differential bar
+  [ok] bar clears the deck for rocker -12..12 deg (closest 2.1 mm above the deck top)
+============================================================
+ALL CHECKS PASSED
