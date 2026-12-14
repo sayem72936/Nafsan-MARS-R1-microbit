@@ -114,7 +114,7 @@ Snug every **pivot** nut only until the part still swings freely: the suspension
 
 ## 3. Printing
 
-Six jobs. All files are in `STL/`, laid out for a **200 × 200 mm bed** (each layout fits inside 190 × 190 mm), every part in its print orientation:
+Six jobs, plus the small electronics carrier. All files are in `STL/`, laid out for a **200 × 200 mm bed** (each layout fits inside 190 × 190 mm), every part in its print orientation:
 
 | File | On the bed | Layout | Supports |
 |---|---|---|---|
@@ -124,6 +124,7 @@ Six jobs. All files are in `STL/`, laid out for a **200 × 200 mm bed** (each la
 | `NAFSAN_MARS_BED_4_6legs_4brackets.stl` | 6 wheel legs + 4 steering brackets | 186 × 172 × 55 mm | none |
 | `NAFSAN_MARS_BED_5_2wheels_bogies_bar_links.stl` | 2 wheels, 2 bogies, differential bar, 2 links | 151 × 188 × 30 mm | none |
 | `NAFSAN_MARS_BED_6_mast_head_rtg_antenna_arm.stl` | Mast, head, RTG, antenna, robot arm | 152 × 98 × 73 mm | none |
+| `NAFSAN_electronics_carrier.stl` | Electronics carrier (flat side down) | 58 × 63 × 6 mm | none |
 
 | Bed 1 | Bed 2 | Bed 3 |
 |---|---|---|
@@ -140,6 +141,7 @@ wheel legs if your slicer allows per-object settings). No supports, no brim need
 silver, legs and brackets in dark grey, wheels in silver or grey, the antenna in gold, the RTG in
 black or dark grey.
 
+- **The electronics carrier** (`STL/NAFSAN_electronics_carrier.stl`, about 14 g) holds the micro:bit breakout, the PCA9685 and the AMS1117. Print it flat side down, rails and fence up. It is small, so it can go on the same bed as another job if there is room.
 - The wheels print inner face down; their grousers (the chevron treads) need no support.
 - The motor and pivot holes are sized for 0.2 mm clearance. Turn on elephant-foot compensation so the
   first-layer holes keep their size.
