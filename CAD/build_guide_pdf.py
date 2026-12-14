@@ -195,7 +195,7 @@ def main():
     cover = f"""
 <div class="cover">
   <div class="band"><div class="k">NAFSAN ROBOTICS · BUILD GUIDE</div><div class="t">MARS R1</div>
-  <div class="s">3D-printed 6-wheel rocker-bogie rover · micro:bit V2 + micro:Driver · 6 TT motors · 6 servos · HC-SR04P</div></div>
+  <div class="s">3D-printed 6-wheel rocker-bogie rover · micro:bit V2 + PCA9685 · 6 TT motors · 6 servos · HC-SR04P</div></div>
   <img src="{img_src(hero)}">
   <div class="spec">
     <div><b>262 × 230 × 273</b><span>mm (L × W × H), 88 mm ground clearance</span></div>

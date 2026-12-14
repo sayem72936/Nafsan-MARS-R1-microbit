@@ -303,7 +303,7 @@ def render_frame(args):
                fill=(255, 245, 235), stroke_width=2, stroke_fill=(90, 40, 20))
     elif fr["title"] == "END":
         d.text((60, 46), "NAFSAN MARS R1", font=font(64), fill=(255, 255, 255), stroke_width=3, stroke_fill=(90, 40, 20))
-        lines = ["14 printed parts · 6 TT motors · micro:Driver · 6 servos",
+        lines = ["14 printed parts · 6 TT motors · PCA9685 + 2 DRV8833 · 6 servos",
                  "HC-SR04P mast · Bluetooth phone app · auto explore",
                  "STL files, wiring, code, app + build guide in the project folder"]
         for k, ln in enumerate(lines):

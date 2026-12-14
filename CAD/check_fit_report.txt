@@ -19,7 +19,7 @@ NAFSAN MARS R1 - fit report
   [ok] 57 parts, no overlaps
   [ok] micro:bit top 145 mm stays under the deck (148 mm)
   [ok] micro:bit display and buttons A / B look out through the rear-wall window  (0.0 mm3 blocked)
-  [ok] micro:Driver ON / OFF lever inside the body (y -43, wall -50.5)
+  [ok] AMS1117 regulator inside the body (y -40, wall -50.5)
 3. Steering
   [ok] FL: -45..+45 deg
   [ok] RL: -45..+45 deg
@@ -62,5 +62,14 @@ NAFSAN MARS R1 - fit report
   [ok] 30 mm rocks stay inside the tested range (rocker 12, bogie 18 deg)
 7. Differential bar
   [ok] bar clears the deck for rocker -12..12 deg (closest 2.1 mm above the deck top)
+8. Brick mounts (fit LEGO(R) bricks): 2 x 4 studs on the deck, 2 x 4 sockets under the body
+  [ok] roof studs: 8 points (2 x 4) on the 8 mm brick grid
+  [ok] under sockets: 8 points (2 x 4) on the 8 mm brick grid
+  [ok] roof under the 2 x 4 studs is flat and solid  100.0 %
+  [ok] floor over the 2 x 4 sockets is solid (blind holes)  100.0 %
+  [ok] 2 x 4 brick clicks onto the roof studs and sits flat  0.00 mm3
+  [ok] 2 x 4 brick in the under sockets sits flat on the floor  0.00 mm3
+  [ok] 2 x 4 brick on the roof mount is clear of the rest of the robot  825 parts / poses tested
+  [ok] 2 x 4 brick on the under mount is clear of the rest of the robot  825 parts / poses tested
 ============================================================
 ALL CHECKS PASSED

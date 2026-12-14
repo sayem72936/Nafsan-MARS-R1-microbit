@@ -4,10 +4,10 @@ NAFSAN MARS R1 - parametric 3D model generator
 ==============================================
 A 6-wheel Mars rover in the style of NASA's Curiosity / Perseverance:
   * rocker-bogie suspension with a differential bar (all 6 wheels stay on the ground over rocks)
-  * 6 x TT gear motors (one in every wheel leg), driven by the micro:Driver's 4 motor outputs
+  * 6 x TT gear motors (one in every wheel leg), driven by the electronics carrier's 4 motor outputs
   * 4 x MG90S / SG90 steering servos on the corner wheels (Ackermann turns + turning on the spot)
   * camera mast with 2 SG90 servos (pan + tilt) and the HC-SR04 "eyes" in the mast head
-  * BBC micro:bit V2 (Bluetooth built in) on a DFRobot micro:Driver, 2 x 18650 cells, 5 V / 5 A buck
+  * BBC micro:bit V2 (Bluetooth built in) on a DFRobot electronics carrier, 2 x 18650 cells, 5 V / 5 A buck
   * decorative RTG power unit, high-gain antenna and stowed robot arm
 
 Run:   python rover_generator.py       (writes CAD/build/*.stl and the Images/*.png pictures)
@@ -27,6 +27,7 @@ import numpy as np
 from manifold3d import CrossSection, FillRule, JoinType, Manifold, OpType
 
 import mb_hw
+import lego
 import text3d
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -109,12 +110,12 @@ BODY_WALL, BODY_FLOOR, BODY_R = 2.5, 3.0, 6.0
 DECK_T = 3.0
 Z_DECK = BODY_Z1 + DECK_T                        # 151: deck top
 DECK_POSTS = [(sx * 71.0, sy * 47.5) for sx in (1, -1) for sy in (1, -1)]
-STANDOFF_H = 6.0
+STANDOFF_H = 3.0
 Z_FLOOR = BODY_Z0 + BODY_FLOOR                   # 91
-Z_PCB = Z_FLOOR + STANDOFF_H                     # 97: underside of the micro:Driver board
+Z_PCB = Z_FLOOR + STANDOFF_H                     # 97: underside of the electronics carrier board
 Z_BRD = Z_PCB
 
-# micro:Driver (DFR0548) at the back of the body, the micro:bit near the rear wall with its display and
+# electronics carrier (PCA9685) at the back of the body, the micro:bit near the rear wall with its display and
 # buttons looking out of a window in the rear wall (board rotated -90 deg: display faces -x)
 BOARD_CX, BOARD_CY, MB_ROT = -40.5, -12.0, -90.0
 MB_X = BOARD_CX + mb_hw.SOCKET_Y                 # -60.6: the micro:bit
@@ -124,6 +125,10 @@ BATT_H = 21.0
 SWITCH = (-58.0, 25.0, 19.2, 13.2)               # KCD1 rocker cut-out in the deck (x, y, size x, size y)
 
 # ---- mast ----
+# ---- brick-compatible mounts (fit LEGO(R) bricks, see lego.py) ----
+ROOF_MOUNT = (-17.0, 0.0, 0.0)               # 2 x 4 studs on the deck, behind the differential bar (x, y, turn)
+UNDER_MOUNT = (0.0, 0.0, 0.0)                # 2 x 4 sockets under the body floor
+
 MAST_X, MAST_Y = 50.0, -32.0                     # front right, like Perseverance's mast
 Z_PAN0 = BODY_Z1 - (FL_Z + FL_T)                 # pan servo case bottom (hangs under the deck): 129.6
 Z_PANHORN = Z_PAN0 + HORN_TOP                    # 162
@@ -547,7 +552,7 @@ def body():
     t = _side_text()
     if t is not None:
         cut.append(t)
-    return m - union(cut)
+    return lego.cut_sockets(m - union(cut), UNDER_MOUNT[0], UNDER_MOUNT[1], BODY_Z0, UNDER_MOUNT[2])
 
 
 def mb_window():
@@ -601,7 +606,7 @@ def deck():
     badge = deck_badge()
     if badge is not None:
         cut.append(extrude(badge, Z_DECK - ENGRAVE, Z_DECK + 1))
-    return m - union(cut)
+    return lego.add_studs(m - union(cut), ROOF_MOUNT[0], ROOF_MOUNT[1], Z_DECK, ROOF_MOUNT[2])
 
 
 # ---------- mast (in the mast frame: origin on the pan axis at z = 0, facing +x) ----------

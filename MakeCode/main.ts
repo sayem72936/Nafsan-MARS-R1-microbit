@@ -1,15 +1,25 @@
 // ============================================================================
 //  NAFSAN micro:bit robots - shared core (same in every robot)
-//  * DFRobot micro:Driver (DFR0548) driver: PCA9685 PWM chip at I2C 0x40
-//      servo S1..S8  -> PCA9685 channel 15..8      (50 Hz, pulse in microseconds)
-//      motor M1..M4  -> channels (7,6) (5,4) (3,2) (1,0) into the HR8833 drivers
+//  * Generic PCA9685 16-channel servo board (the common blue "16-channel 12-bit PWM / servo
+//    driver"), I2C address 0x40 (no address jumpers bridged), wired to the micro:bit's I2C:
+//    SDA -> P20, SCL -> P19, VCC -> 3V3, GND -> G (all on the breakout's I2C header)
+//      servo S1..S8  -> PCA9685 channel 0..7       (50 Hz, pulse in microseconds)
+//      servo S9      -> channel 8                  (only the Dog uses it: neck)
+//      motor M1..M4  -> channel pairs (14,15) (12,13) (10,11) (8,9) -> IN1 / IN2 of the
+//                       DRV8833 motor-driver modules (2 motors per module)
 //  * Bluetooth LE UART: the phone app sends text commands ending in a newline
-//  * HC-SR04P ultrasonic sensor (3.3 V version) on the P1 / P2 headers
+//  * HC-SR04P ultrasonic sensor (3.3 V version) on P1 (TRIG) / P2 (ECHO)
 //  No extensions needed except "bluetooth" (already in pxt.json).
 // ============================================================================
 
 namespace drv {
     const ADDR = 0x40
+    // IN1 / IN2 channels of M1..M4
+    const M_IN1 = [14, 12, 10, 8]
+    const M_IN2 = [15, 13, 11, 9]
+    // The DRV8833 gives the motors the full battery voltage (7.4 V); TT motors are 3-6 V motors,
+    // so full speed (255) is limited to this share of the time.
+    export let MOTOR_MAX_PCT = 75
     let ready = false
 
     function w8(reg: number, v: number) {
@@ -24,7 +34,7 @@ namespace drv {
         return pins.i2cReadNumber(ADDR, NumberFormat.UInt8BE)
     }
 
-    /** Wake the PCA9685, 50 Hz, auto-increment on. */
+    /** Wake the PCA9685, 50 Hz, auto-increment on, every output off. */
     export function init() {
         w8(0x00, 0x00)
         const old = r8(0x00)
@@ -33,36 +43,43 @@ namespace drv {
         w8(0x00, old)
         control.waitMicros(5000)
         w8(0x00, old | 0xA1)                   // restart + auto-increment + all-call
+        w8(0x01, 0x04)                         // outputs push-pull (totem pole)
         ready = true
     }
 
-    /** One PWM channel: on at 0, off at `off` (0..4095). */
+    /** One PWM channel: on at 0, off at `off` (0..4095; 4095 = fully on). */
     export function pwm(ch: number, off: number) {
         if (!ready) init()
         off = Math.max(0, Math.min(4095, Math.round(off)))
         const b = pins.createBuffer(5)
         b[0] = 0x06 + 4 * ch
-        b[1] = 0
-        b[2] = 0
-        b[3] = off & 0xFF
-        b[4] = (off >> 8) & 0x0F
+        if (off >= 4095) {                     // full on: bit 12 of ON_H
+            b[1] = 0
+            b[2] = 0x10
+            b[3] = 0
+            b[4] = 0
+        } else {
+            b[1] = 0
+            b[2] = 0
+            b[3] = off & 0xFF
+            b[4] = (off >> 8) & 0x0F
+        }
         pins.i2cWriteBuffer(ADDR, b)
     }
 
-    /** Servo S1..S8, pulse in microseconds (0 = signal off, the servo goes limp). */
+    /** Servo S1..S9, pulse in microseconds (0 = signal off, the servo goes limp). */
     export function servoUs(s: number, us: number) {
-        pwm(16 - s, us <= 0 ? 0 : us * 4096 / 20000)
+        pwm(s - 1, us <= 0 ? 0 : us * 4096 / 20000)
     }
 
-    /** All 8 servo headers in one I2C write. us[0] = S1 ... us[7] = S8. */
+    /** Servos S1..S8 in one I2C write. us[0] = S1 ... us[7] = S8 (shorter arrays: the rest off). */
     export function servosUs(us: number[]) {
         if (!ready) init()
         const b = pins.createBuffer(33)
-        b[0] = 0x06 + 4 * 8                    // channel 8 = S8 first
-        for (let ch = 8; ch < 16; ch++) {
-            const s = 16 - ch
-            const v = s <= us.length && us[s - 1] > 0 ? Math.round(us[s - 1] * 4096 / 20000) : 0
-            const i = 1 + 4 * (ch - 8)
+        b[0] = 0x06                            // channel 0 = S1 first
+        for (let ch = 0; ch < 8; ch++) {
+            const v = ch < us.length && us[ch] > 0 ? Math.round(us[ch] * 4096 / 20000) : 0
+            const i = 1 + 4 * ch
             b[i] = 0
             b[i + 1] = 0
             b[i + 2] = v & 0xFF
@@ -78,18 +95,17 @@ namespace drv {
         return 544 + deg * 1856 / 180
     }
 
-    /** DC motor M1..M4, speed -255..255 (+ = "forward" as wired: motor red wire on +). */
+    /** DC motor M1..M4, speed -255..255 (+ = "forward" as wired: motor red wire on OUT1 / OUT3). */
     export function motor(m: number, speed: number) {
+        if (m < 1 || m > 4) return
         speed = Math.max(-255, Math.min(255, speed))
-        const pp = (4 - m) * 2 + 1
-        const pn = (4 - m) * 2
-        const v = Math.abs(speed) * 16
+        const v = Math.abs(speed) * 4095 * MOTOR_MAX_PCT / (255 * 100)
         if (speed >= 0) {
-            pwm(pn, 0)
-            pwm(pp, v)
+            pwm(M_IN2[m - 1], 0)
+            pwm(M_IN1[m - 1], v)
         } else {
-            pwm(pp, 0)
-            pwm(pn, v)
+            pwm(M_IN1[m - 1], 0)
+            pwm(M_IN2[m - 1], v)
         }
     }
 
@@ -172,15 +188,16 @@ function beep(ms: number, hz: number) {
 // ============================================================================
 //  NAFSAN MARS R1 - micro:bit edition: 6-wheel rocker-bogie Mars rover, Bluetooth LE
 // ============================================================================
-//  Hardware : BBC micro:bit V2 on a DFRobot micro:Driver (DFR0548)
-//             6 TT gear motors on the 4 motor outputs:
+//  Hardware : BBC micro:bit V2 on a micro:bit breakout board + a PCA9685 16-channel servo board
+//             6 TT gear motors on the 4 motor outputs (2 x DRV8833 module):
 //               M1 = left front + left middle (in parallel)    M3 = left rear
 //               M2 = right front + right middle (in parallel)  M4 = right rear
 //             4 x MG90S steering servos: S1 FL  S2 FR  S3 RL  S4 RR
 //             2 x SG90 on the camera mast: S5 PAN (turns the head)  S6 TILT (looks up / down)
-//             HC-SR04P "eyes" in the mast head: TRIG -> P1, ECHO -> P2 (3V3 / GND from the headers)
+//             HC-SR04P "eyes" in the mast head: TRIG -> P1, ECHO -> P2 (3V / GND from the breakout)
 //             the micro:bit's own speaker = beeps and horn
-//             2 x 18650 -> switch -> 5 V 5 A buck -> micro:Driver power terminal
+//             2 x 18650 -> switch -> breakout power (micro:bit), 5 V 5 A buck -> PCA9685 V+ (servos)
+//             and battery -> DRV8833 VM (motors)
 //  Phone app: PhoneApp/NafsanMars_Controller.html (Web Bluetooth), or any
 //             Bluetooth UART app that sends the characters below + newline.
 //

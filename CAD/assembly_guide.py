@@ -186,7 +186,7 @@ def main():
     T, B = build(only=el_tags, deck_on=False,
                  offsets={k: (0, 0, 55) for k in ("board", "buck", "battery")})
     shot(T, B, "guide_05_electronics.png", "Step 5 · Electronics into the body (wire it as the diagram)",
-         [("micro:Driver + micro:bit|4 × M3 × 6 on the stand-offs|display to the rear-wall window", "board"),
+         [("electronics carrier + micro:bit|4 × M3 × 6 on the stand-offs|display to the rear-wall window", "board"),
           ("2 × 18650 holder|velcro / foam tape", "battery"),
           ("5 V 5 A buck converter|set 5.0 V first!", "buck"),
           ("Rear window|micro:bit display + buttons A / B", (-g.BODY_X, g.BOARD_CY, 132)),
@@ -235,7 +235,7 @@ def main():
          [("Mast camera head|P/O look left/right, U/u up/down", "head"),
           ("4 steering corners|curve G/I/H/J, spin L/R", "steer_servo_FL"),
           ("Rocker-bogie|all 6 wheels stay on the ground", "rocker_R"),
-          ("6 × TT motors|on the micro:Driver M1..M4", "motor_MR"),
+          ("6 × TT motors|on the 2 DRV8833 drivers (M1..M4)", "motor_MR"),
           ("Deck switch", "switch"), ("RTG", "rtg")], az=-38, el=20, W=1000, H=760)
 
 

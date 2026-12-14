@@ -18,6 +18,7 @@ import os
 import numpy as np
 
 import rover_generator as g
+import lego
 import scene
 import terrain
 
@@ -91,9 +92,9 @@ def main():
                                  w1=g.mb_hw.MB_TOP - 2.0, margin=-1.0)
     v = (look ^ g.body()).volume()
     check("micro:bit display and buttons A / B look out through the rear-wall window", v < TOL, f"({v:.1f} mm3 blocked)")
-    lever = g.mb_hw.to_robot(31.0, -7.3, 4.0, g.BOARD_CX, g.BOARD_CY, g.Z_BRD, g.MB_ROT)
-    check(f"micro:Driver ON / OFF lever inside the body (y {lever[1]:.0f}, wall {-(g.BODY_Y - g.BODY_WALL):.1f})",
-          lever[1] > -(g.BODY_Y - g.BODY_WALL) + 2)
+    reg = g.mb_hw.to_robot(g.mb_hw.REG[1], 0.0, 4.0, g.BOARD_CX, g.BOARD_CY, g.Z_BRD, g.MB_ROT)
+    check(f"AMS1117 regulator inside the body (y {reg[1]:.0f}, wall {-(g.BODY_Y - g.BODY_WALL):.1f})",
+          abs(reg[1]) < g.BODY_Y - g.BODY_WALL - 2)
 
     log("3. Steering")
     moving = lambda w: {f"leg_{w}", f"wheel_{w}", f"motor_{w}", f"steer_horn_{w}"}
@@ -165,6 +166,14 @@ def main():
         clip = bar ^ g.box(-200, 200, -g.BODY_Y, g.BODY_Y, 0, 400)
         lo = min(lo, clip.bounding_box()[2] - g.Z_DECK)
     check(f"bar clears the deck for rocker -{RANGE_R}..{RANGE_R} deg (closest {lo:.1f} mm above the deck top)", not hit)
+
+    log("8. Brick mounts (fit LEGO(R) bricks): 2 x 4 studs on the deck, 2 x 4 sockets under the body")
+    others = []
+    poses = [None, scene.HERO_POSE, {"rocker": -RANGE_R}, {"rocker": RANGE_R}, scene.SPIN_POSE] + \
+        [{"pan": p, "tilt": t} for p in (-80, -40, 0, 40, 80) for t in (-30, 35)]
+    for i, pose in enumerate(poses):
+        others += [(f"{k} (pose {i})", m) for k, t, m, b in placed(pose) if k not in ("body", "deck")]
+    lego.mount_checks(check, g.deck(), g.ROOF_MOUNT, g.Z_DECK, g.body(), g.UNDER_MOUNT, g.BODY_Z0, others=others)
 
     log("=" * 60)
     if FAILS:

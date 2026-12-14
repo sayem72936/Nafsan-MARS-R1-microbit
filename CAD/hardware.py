@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """NAFSAN MARS R1 - models of the bought parts, for pictures and fit tests only (never printed).
 
-micro:Driver + micro:bit V2 (mb_hw.py), LM2596-style buck converter, HC-SR04P, 2 x 18650 holder, KCD1 switch,
+electronics carrier + micro:bit V2 (mb_hw.py), LM2596-style buck converter, HC-SR04P, 2 x 18650 holder, KCD1 switch,
 SG90 / MG90S servos, TT gear motors, screws. Each function returns a list of (Manifold, rgb) in
 the frame named in its docstring.
 """
@@ -32,7 +32,7 @@ def pins(xs, ys, z0, z1, w=0.64):
     return union([box(x - w / 2, x + w / 2, y - w / 2, y + w / 2, z0, z1) for x in xs for y in ys])
 
 
-# ---- micro:Driver + micro:bit (robot frame) --------------------------------------------------------
+# ---- electronics carrier + micro:bit (robot frame) --------------------------------------------------------
 def microbit_board():
     col = mb_hw.colours()
     return [(m, col[k]) for k, m in mb_hw.parts(g.BOARD_CX, g.BOARD_CY, g.Z_BRD, g.MB_ROT)]

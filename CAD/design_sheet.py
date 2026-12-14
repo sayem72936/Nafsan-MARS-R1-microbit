@@ -115,7 +115,7 @@ def main():
     e(f'<rect width="{SHEET_W}" height="{SHEET_H}" fill="#fff"/>')
     e(f'<rect x="12" y="12" width="{SHEET_W - 24}" height="{SHEET_H - 24}" fill="none" stroke="#37474f" stroke-width="2"/>')
     t(40, 54, "NAFSAN MARS R1 — 2D Design Sheet", 36, "start", "bold", ORANGE)
-    t(40, 92, "6-wheel rocker-bogie Mars rover · micro:bit V2 + micro:Driver · 6 TT motors · 4 steering servos · "
+    t(40, 92, "6-wheel rocker-bogie Mars rover · micro:bit V2 + PCA9685 · 6 TT motors · 4 steering servos · "
               f"pan/tilt mast with HC-SR04P · Bluetooth phone app   —   views drawn to scale (1 mm = {S} px), neutral pose, "
               "all dimensions in mm, numbers = parts list", 18, "start", "normal", "#546e7a")
 
@@ -204,7 +204,7 @@ def main():
         (14, "RTG (decoration)", [("side", (-92, 0, 185), -40, -40)]),
         (15, "High-gain antenna (decoration)", [("top", (g.HGA_XY[0], g.HGA_XY[1], 165), -40, -50)]),
         (16, "Robot arm (decoration)", [("top", (g.BODY_X + 6, 0, 130), 45, 40)]),
-        (17, "micro:Driver + micro:bit V2", [("inside", (g.BOARD_CX + 10, g.BOARD_CY - 15, 110), -40, 60)]),
+        (17, "electronics carrier + micro:bit V2", [("inside", (g.BOARD_CX + 10, g.BOARD_CY - 15, 110), -40, 60)]),
         (18, "micro:bit window (rear wall)", [("rear", (-g.BODY_X, g.BOARD_CY, 130), 50, 50)]),
         (19, "2 × 18650 battery holder", [("inside", (30, 22, 115), -40, -60)]),
         (20, "5 V 5 A buck converter", [("inside", (36, -30, 105), 40, 60)]),
@@ -241,7 +241,7 @@ def main():
             ("Obstacles", "climbs 30 mm rocks with all 6 wheels on the ground"),
             ("Steering", "4 corner wheels ±45°, spin turn on the spot"),
             ("Clearance", f"{g.BODY_Z0:.0f} mm under the body, deck at {g.Z_DECK:.0f} mm"),
-            ("Electronics", "micro:bit V2 + micro:Driver: S1–S4 steering, S5 / S6 mast, M1–M4 motors, P1 / P2 sonar")]
+            ("Electronics", "micro:bit V2 + PCA9685: S1–S4 steering, S5 / S6 mast, M1–M4 motors, P1 / P2 sonar")]
     e(f'<rect x="{nx}" y="{ny - 18}" width="{nw}" height="{len(rows) * 31 + 22}" rx="8" fill="#fff8f2" '
       f'stroke="#ffcc80" stroke-width="1.5"/>')
     for i, (k, v) in enumerate(rows):

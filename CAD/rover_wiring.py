@@ -27,8 +27,8 @@ CFG = {
                   "  mast      PAN S5 · TILT S6",
                   "Motors: M1 = left front + left middle (parallel),",
                   "  M2 = right front + right middle, M3 = left rear, M4 = right rear.",
-                  "  All red motor wires on +. A wheel turns backwards: swap its 2 wires.",
-                  "HC-SR04P: VCC → 3V3, TRIG → P1, ECHO → P2, GND → G"],
+                  "  Red motor wires on OUT1 / OUT3. A wheel turns backwards: swap its 2 wires.",
+                  "HC-SR04P: VCC → 3V, TRIG → P1, ECHO → P2, GND → GND"],
 }
 
 if __name__ == "__main__":

@@ -11,3 +11,5 @@ CAD/_frames/
 Images/anim_test/
 _build_guide.html
 *.tmp.pdf
+
+CAD/_log_*.txt

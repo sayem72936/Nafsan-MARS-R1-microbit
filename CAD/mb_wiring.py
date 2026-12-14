@@ -1,23 +1,23 @@
 #!/usr/bin/env python3
 """Wiring diagram generator shared by the NAFSAN micro:bit robots.
 
-Draws the DFRobot micro:Driver (DFR0548) from above, to scale, with its pins in their real places
-(from DFRobot's board drawing), the micro:bit standing in its socket, and the parts of one robot:
-servos on S1..S8, TT motors on M1..M4, the HC-SR04P on the P-headers, line sensors, the battery,
-the switch and the 5 V buck converter.  Same drawing style as the original Arduino diagrams
-(wiring_parts.py).
+Draws, from above: the micro:bit breakout board (micro:bit standing in its socket), the generic
+PCA9685 16-channel servo board, the AMS1117-3.3 regulator, the DRV8833 motor-driver module(s) and
+the parts of one robot (servos, TT motors, HC-SR04P, line sensors, battery, switch, 5 V buck).
+Same drawing style as the original Arduino diagrams (wiring_parts.py).
 
 A robot's CAD/<robot>_wiring.py calls draw(cfg, svg_path, png_path).
 cfg keys:
   title           "NAFSAN SPIDER V1"
-  servos          [("S1", "FRONT-LEFT hip"), ...]          header + label, in header order
-  extra_servo     ("P8", "NECK", "neck servo")              optional 9th servo on a P header
-  motors          [("M1", ["LEFT front", "LEFT middle"]), ...]   TT motors per channel
+  servos          [("S1", ("FRONT-LEFT", "hip")), ...]      S1..S9 -> PCA9685 channel 0..8
+  motors          [("M1", ["LEFT front", "LEFT middle"]), ...]   TT motors per output
   sonar           "HC-SR04P (eyes)" or None                 TRIG -> P1, ECHO -> P2
   line            [("P13", "LEFT"), ...]                     TCRT5000 modules (3.3 V)
-  buck            "5 V buck converter (3 A or more)"
+  buck, buck_amps 5 V buck converter text
   map_title, map_lines    the "which servo is which" panel (text lines)
   notes           extra lines for the IMPORTANT panel
+Channel map (same as Common/mb_core.ts): servo Sn -> channel n-1; motor M1 -> 14/15, M2 -> 12/13,
+M3 -> 10/11, M4 -> 8/9 (IN1 / IN2 of a DRV8833 input pair).
 """
 import math
 import os
@@ -37,103 +37,138 @@ W, H = 2000, 1560
 BAT, V5, GND, V33 = "#d32f2f", "#fb8c00", "#263238", "#e91e63"
 SV_G, SV_V, SV_S = "#6d4c41", "#e53935", "#ff9800"
 TRIG, ECHO = "#3949ab", "#26a69a"
+SCL_C, SDA_C = "#00897b", "#5e35b1"
+IN_COL = ["#1e88e5", "#43a047", "#8e24aa", "#00acc1", "#7cb342", "#5c6bc0", "#d81b60", "#6d4c41"]
 LINE_COL = ["#43a047", "#1e88e5", "#8e24aa", "#00acc1"]
 M_RED, M_BLK = "#e53935", "#212121"
 
-# ---------------------------------------------------------------- micro:Driver pin map (mm, board top-left)
-# picture orientation of DFRobot's drawing: motor terminals at the top, micro:bit socket at the bottom,
-# power input / DC jack / switch on the right, micro:bit I/O header on the left.
-IO_ORDER = ["P0", "P1", "P2", "P8", "P12", "P13", "P14", "P15", "P16"]      # bottom -> top
-IO_V = {p: 41.4 - i * 2.594 for i, p in enumerate(IO_ORDER)}
-IO_U = {"G": 1.2, "3V3": 3.8, "P": 6.4}
-SV_V_ROW = {f"S{i}": 41.4 - (i - 1) * 2.6 for i in range(1, 9)}           # S1 bottom .. S8 top
-SV_U = {"G": 13.2, "VIN": 15.6, "S": 18.1}
-MOT_U = {"M4-": 11.1, "M4+": 16.2, "M3-": 21.3, "M3+": 26.4, "M2-": 31.5, "M2+": 36.6, "M1-": 41.7,
-         "M1+": 46.8}
-MOT_V = 3.4
-PWR = {"-": (50.8, 13.2), "+": (50.8, 18.6)}
+MOTOR_CH = {"M1": (14, 15), "M2": (12, 13), "M3": (10, 11), "M4": (8, 9)}
+DRV_OF = {"M1": (0, "A"), "M2": (0, "B"), "M3": (1, "A"), "M4": (1, "B")}   # module #, output pair
+
+# ---------------------------------------------------------------- PCA9685 board (mm, top-left origin)
+PCA_L, PCA_W = 62.5, 25.4
+CH_U = {ch: 8.2 + (ch // 4) * 13.0 + (ch % 4) * 2.54 for ch in range(16)}
+ROW_V = {"G": 1.9, "V": 4.44, "S": 6.98}                     # GND at the board edge, PWM innermost
+END_PINS = ["GND", "OE", "SCL", "SDA", "VCC", "V+"]
+END_V = {n: 6.3 + i * 2.54 for i, n in enumerate(END_PINS)}
+TERM = {"+": (28.6, 22.4), "-": (33.9, 22.4)}
 
 
-def board(P):
-    """micro:Driver from above. Sets P.p(name) -> page point. Names: 'S3.S', 'P1.3V3', 'M1+', 'PWR+'."""
+def pca(P):
+    """Generic PCA9685 16-channel servo board from above: servo headers at the top edge, I2C at the left."""
     P.open()
-    R(0, 0, 58, 63, "url(#gMdrv)", 2.5, "#000", 0.3)
-    for u, v in ((3.8, 3.3), (54.2, 3.3), (3.8, 59.2), (54.2, 59.2)):
-        C(u, v, 2.7, "#c9a227", "#8d6e00", 0.2)
-        C(u, v, 1.6, BG)
-    # motor terminals
-    R(9.0, -1.0, 40.0, 7.6, "url(#gTermG)", 0.6, "#1b5e20", 0.25)
-    for u in MOT_U.values():
-        C(u, MOT_V - 0.6, 1.7, "url(#gSilverR)", "#616161", 0.15)
-        Ln(u - 1.2, MOT_V - 1.1, u + 1.2, MOT_V - 0.1, "#424242", 0.35)
-    # power terminal + DC jack + switch
-    R(47.5, 10.4, 7.6, 11.0, "url(#gTermG)", 0.6, "#1b5e20", 0.25)
-    for u, v in PWR.values():
-        C(u + 1.4, v, 1.7, "url(#gSilverR)", "#616161", 0.15)
-    R(46.5, 22.0, 13.0, 9.8, "#9e9e9e", 0.8, "#616161", 0.25)
-    C(53.5, 26.9, 2.6, "#424242")
-    R(46.5, 33.5, 11.3, 11.4, "#e0e0e0", 0.6, "#9e9e9e", 0.2)
-    R(57.6, 37.3, 4.8, 2.8, "#424242", 0.4)
-    # I/O header (G 3V3 P) and I2C
-    for p, v in IO_V.items():
-        for c, u in IO_U.items():
-            fill = {"G": "#9e9e9e", "3V3": "#c62828", "P": "#2e7d32"}[c]
+    R(0, 0, PCA_L, PCA_W, "url(#gPca)", 1.0, "#0d3c78", 0.3)
+    for u, v in ((3.0, 3.0), (PCA_L - 3.0, 3.0), (3.0, PCA_W - 3.0), (PCA_L - 3.0, PCA_W - 3.0)):
+        C(u, v, 1.4, BG, "#c9a227", 0.4)
+    for ch, u in CH_U.items():
+        for r, v in ROW_V.items():
+            fill = {"G": "#212121", "V": "#c62828", "S": "#fbc02d"}[r]
             R(u - 1.1, v - 1.1, 2.2, 2.2, fill, 0.2)
             C(u, v, 0.4, "#ffca28")
-    for i, n in enumerate("DCGV"):
-        for u in (1.2, 3.8):
-            R(u - 1.1, 9.9 + i * 2.6 - 1.1, 2.2, 2.2, "#424242", 0.2)
-            C(u, 9.9 + i * 2.6, 0.4, "#ffca28")
-    # servo header (G VIN S)
-    for s, v in SV_V_ROW.items():
-        for c, u in SV_U.items():
-            fill = {"G": "#9e9e9e", "VIN": "#c62828", "S": "#2e7d32"}[c]
-            R(u - 1.1, v - 1.1, 2.2, 2.2, fill, 0.2)
-            C(u, v, 0.4, "#ffca28")
-    # chips
-    R(24.5, 39.5, 7.0, 10.5, "#1d1d1d", 0.4)
-    R(24.5, 18.5, 5.0, 5.0, "#1d1d1d", 0.3)
-    R(32.0, 18.5, 5.0, 5.0, "#1d1d1d", 0.3)
-    # micro:bit socket + micro:bit seen edge-on
-    R(0.5, 48.4, 57.0, 7.4, "#111", 0.6)
-    R(3.2, 51.2, 51.6, 1.6, "url(#gMb)", 0.3, "#000", 0.15)
-    for i in range(5):
-        R(19.2 + i * 3.9, 50.4, 1.2, 0.8, "#ff3d00")
-    for u in (7.2, 44.4):
-        R(u - 3.0, 49.2, 6.0, 2.0, "#333", 0.3)
+    for u in (1.6, PCA_L - 1.6):
+        R(u - 1.3, END_V["GND"] - 1.3, 2.6, END_V["V+"] - END_V["GND"] + 2.6, "#212121", 0.3)
+        for v in END_V.values():
+            C(u, v, 0.5, "#ffca28")
+    R(18.0, 11.0, 9.0, 7.0, "#1d1d1d", 0.4)                  # PCA9685 chip
+    R(26.0, 19.6, 10.6, 5.8, "url(#gTermG)", 0.5, "#1b5e20", 0.25)   # V+ screw terminal
+    for u, v in TERM.values():
+        C(u, v + 0.4, 1.5, "url(#gSilverR)", "#616161", 0.15)
     P.close()
-    for c, u in IO_U.items():
-        P.silk(u, 44.5, c, 1.35, "#cfd8dc", rot=-90, anchor="end")
-    for p, v in IO_V.items():
-        P.silk(8.4, v, p, 1.5, "#ffffff", "start")
-    for c, u in SV_U.items():
-        P.silk(u, 44.5, c, 1.35, "#cfd8dc", rot=-90, anchor="end")
-    for s, v in SV_V_ROW.items():
-        P.silk(20.2, v, s, 1.5, "#ffffff", "start")
-    for n, u in MOT_U.items():
-        P.silk(u, 7.6, n, 1.25, "#ffffff")
-    for m in ("M4", "M3", "M2", "M1"):
-        P.silk((MOT_U[m + "-"] + MOT_U[m + "+"]) / 2, 9.6, m, 1.5, "#ffca28")
-    P.silk(45.0, 13.2, "−", 2.2, "#ffffff")
-    P.silk(45.0, 18.6, "+", 2.2, "#ffffff")
-    P.silk(41.5, 16.0, "3.5–5.5 V", 1.4, "#ffca28", rot=-90)
-    P.silk(52.0, 46.6, "ON / OFF", 1.3, "#cfd8dc")
-    P.silk(52.0, 30.0, "DC jack", 1.2, "#424242")
-    P.silk(29.0, 58.6, "micro:Driver  (DFRobot DFR0548)", 2.0, "#ffffff")
-    P.silk(29.0, 61.0, "micro:bit stands in this socket - display facing out", 1.3, "#ffca28", weight="normal")
-    P.silk(3.8, 8.4, "I2C", 1.3, "#cfd8dc")
+    for ch, u in CH_U.items():
+        P.silk(u, 9.4, str(ch), 1.35, "#ffffff")
+    for r, v in ROW_V.items():
+        P.silk((CH_U[7] + CH_U[8]) / 2, v, {"G": "GND", "V": "V+", "S": "PWM"}[r], 1.0, "#cfd8dc")
+    for n, v in END_V.items():
+        P.silk(3.4, v, n, 1.15, "#ffffff", "start")
+    P.silk(28.6, 18.5, "+", 1.8, "#ffffff")
+    P.silk(33.9, 18.5, "−", 1.8, "#ffffff")
+    P.silk(45.0, 22.0, "V+  5 V for the servos", 1.2, "#ffca28")
+    P.silk(44.0, 14.0, "PCA9685  16-channel servo board", 1.5, "#ffffff")
+    P.silk(44.0, 16.4, "(I2C 0x40 - no address pads bridged)", 1.1, "#cfd8dc", weight="normal")
+    P.silk(6.5, 23.6, "end pins bent up", 1.1, "#ffca28", "start", "normal")
 
     def p(name):
-        if name.startswith("PWR"):
-            u, v = PWR[name[3:]]
-            return P.pt(u + 1.4, v)
-        if name.startswith("M"):
-            return P.pt(MOT_U[name], MOT_V - 0.6)
-        hdr, col = name.split(".")
-        if hdr.startswith("S"):
-            return P.pt(SV_U[col], SV_V_ROW[hdr])
-        return P.pt(IO_U[col], IO_V[hdr])
+        if name.startswith("CH"):
+            ch, r = name[2:].split(".")
+            return P.pt(CH_U[int(ch)], ROW_V[r])
+        if name.startswith("T"):
+            return P.pt(*TERM[name[1:]])
+        return P.pt(1.6, END_V[name])
     P.p = p
+
+
+# ---------------------------------------------------------------- micro:bit breakout (generic, upright socket)
+BRK_L, BRK_W = 60.0, 24.5
+BRK_PINS = ["3V", "3V", "3V", "GND", "GND", "GND", "P0", "P1", "P2", "P8", "P12", "P13", "P14", "P15", "P16", "P19", "P20"]
+BRK_U = {i: 4.4 + i * 3.2 for i in range(len(BRK_PINS))}
+BRK_V = 19.8
+
+
+def breakout(P):
+    P.open()
+    R(0, 0, BRK_L, BRK_W, "url(#gBrk)", 1.0, "#000", 0.3)
+    R(1.5, 2.0, 57.0, 7.0, "#111", 0.6)                       # upright socket
+    R(4.2, 4.7, 51.6, 1.6, "url(#gMb)", 0.3, "#000", 0.15)     # micro:bit seen edge-on
+    for i in range(5):
+        R(20.2 + i * 3.9, 3.9, 1.2, 0.8, "#ff3d00")
+    for i in BRK_U:
+        fill = {"3V": "#c62828", "GND": "#424242"}.get(BRK_PINS[i], "#2e7d32")
+        R(BRK_U[i] - 1.1, BRK_V - 1.1, 2.2, 2.2, fill, 0.2)
+        C(BRK_U[i], BRK_V, 0.4, "#ffca28")
+    P.close()
+    for i, n in BRK_U.items():
+        P.silk(n, 17.3, BRK_PINS[i], 1.1, "#ffffff")
+    P.silk(30.0, 11.6, "micro:bit breakout board (upright socket)", 1.55, "#ffffff")
+    P.silk(30.0, 14.4, "pin order differs between makes: follow the labels on YOUR board", 1.05, "#ffca28",
+           weight="normal")
+
+    def p(name, k=0):
+        idx = [i for i, n in enumerate(BRK_PINS) if n == name][k]
+        return P.pt(BRK_U[idx], BRK_V)
+    P.p = p
+
+
+# ---------------------------------------------------------------- AMS1117-3.3 module
+def ams(P):
+    P.open()
+    R(0, 0, 14.0, 11.0, "url(#gPcbBlue)", 0.6, "#0d3c78", 0.25)
+    R(3.5, 1.6, 7.0, 5.0, "#1d1d1d", 0.3)
+    R(4.5, 0.4, 5.0, 1.4, "#9e9e9e", 0.2)
+    for i in range(3):
+        R(2.9 + i * 4.1 - 0.9, 8.6, 1.8, 1.8, "#424242", 0.2)
+        C(2.9 + i * 4.1, 9.5, 0.4, "#ffca28")
+    P.close()
+    for i, n in enumerate(["IN", "GND", "OUT"]):
+        P.silk(2.9 + i * 4.1, 7.6, n, 1.05, "#ffffff")
+    P.pin = {n: P.pt(2.9 + i * 4.1, 9.5) for i, n in enumerate(["IN", "GND", "OUT"])}
+
+
+# ---------------------------------------------------------------- DRV8833 module
+DRV_IN = ["IN1", "IN2", "IN3", "IN4"]
+DRV_OUT = ["OUT1", "OUT2", "OUT3", "OUT4"]
+
+
+def drv8833(P, n):
+    P.open()
+    R(0, 0, 18.5, 16.0, "url(#gDrv)", 0.6, "#4a148c", 0.25)
+    R(6.5, 5.5, 5.5, 5.0, "#1d1d1d", 0.3)
+    for i in range(4):
+        for u in (1.4, 17.1):
+            R(u - 0.9, 2.6 + i * 2.54 - 0.9, 1.8, 1.8, "#424242", 0.2)
+            C(u, 2.6 + i * 2.54, 0.4, "#ffca28")
+    for i in range(2):
+        R(6.3 + i * 5.5 - 0.9, 14.6 - 0.9, 1.8, 1.8, "#424242", 0.2)
+        C(6.3 + i * 5.5, 14.6, 0.4, "#ffca28")
+    P.close()
+    for i in range(4):
+        P.silk(2.8, 2.6 + i * 2.54, DRV_IN[i], 0.95, "#ffffff", "start")
+        P.silk(15.7, 2.6 + i * 2.54, DRV_OUT[i], 0.95, "#ffffff", "end")
+    P.silk(6.3, 12.6, "VCC", 0.95, "#ffffff")
+    P.silk(11.8, 12.6, "GND", 0.95, "#ffffff")
+    P.silk(9.25, -1.3, f"DRV8833 #{n}", 1.7, "#4a148c")
+    P.pin = {DRV_IN[i]: P.pt(1.4, 2.6 + i * 2.54) for i in range(4)}
+    P.pin.update({DRV_OUT[i]: P.pt(17.1, 2.6 + i * 2.54) for i in range(4)})
+    P.pin.update({"VCC": P.pt(6.3, 14.6), "GND": P.pt(11.8, 14.6)})
 
 
 def plug(x, y, w, h):
@@ -245,7 +280,9 @@ def draw(cfg, svg_path, png_path):
     e(f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}">')
     e(wp.DEFS)
     e("""<defs>
-<linearGradient id="gMdrv" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2b2f36"/><stop offset="1" stop-color="#121418"/></linearGradient>
+<linearGradient id="gPca" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1e5fbf"/><stop offset="1" stop-color="#0d3c78"/></linearGradient>
+<linearGradient id="gBrk" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2e7d32"/><stop offset="1" stop-color="#1b4d1e"/></linearGradient>
+<linearGradient id="gDrv" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8e24aa"/><stop offset="1" stop-color="#4a148c"/></linearGradient>
 <linearGradient id="gMb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a3f47"/><stop offset="1" stop-color="#16181c"/></linearGradient>
 <linearGradient id="gTermG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#66bb6a"/><stop offset="1" stop-color="#2e7d32"/></linearGradient>
 <linearGradient id="gServo" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#1976d2"/><stop offset=".5" stop-color="#42a5f5"/><stop offset="1" stop-color="#1565c0"/></linearGradient>
@@ -253,139 +290,161 @@ def draw(cfg, svg_path, png_path):
 </defs>""")
     e(f'<rect width="{W}" height="{H}" fill="{BG}"/>')
     text(40, 38, f"{cfg['title']} (micro:bit) — Wiring Diagram", 30, "start", "bold", "#e65100")
-    text(40, 70, "Parts drawn from above, pins in their real places. Black plugs = Dupont / servo plug on header pins "
+    text(40, 70, "Parts drawn from above. Black plugs = female jumper / servo plug on header pins "
          "· grey dots = wires soldered together · wires that only cross are not connected", 15, "start", "normal",
          "#546e7a")
 
-    K = 9.0
-    BX, BY = 590, 560
-    B = Part(BX, BY, K)
-    board(B)
-    used = []
-
-    # ------------------------------------------------------------------ servos on S1..S8
     servos = cfg.get("servos", [])
+    motors = cfg.get("motors", [])
+    K = 9.0
+    PX, PY = 430, 470
+    B = Part(PX, PY, K)
+    pca(B)
+
+    # ------------------------------------------------------------------ servos on PCA9685 channels
     n = len(servos)
     if n:
-        lane0 = BX + 22.0 * K
-        lanes = {s: lane0 + (8 - int(s[1:])) * 2.3 * K for s, _ in servos}           # S8 nearest, S1 farthest
-        xs0, xs1 = 150, 1300 if not cfg.get("motors") else 960
-        order = sorted(servos, key=lambda t: lanes[t[0]])                           # left -> right
-        step = (xs1 - xs0) / max(1, n - 1) if n > 1 else 0
+        chan = {s: int(s[1:]) - 1 for s, _ in servos}
+        nmot = sum(len(l) for _, l in motors)
+        xs0, xs1 = 120, (1080 if nmot <= 4 else 900)
+        order = sorted(servos, key=lambda t: chan[t[0]])
+        step = (xs1 - xs0) / max(1, n - 1)
         sx = {s: (xs0 + i * step if n > 1 else (xs0 + xs1) / 2) for i, (s, _) in enumerate(order)}
         ytop = 225
-        left = [s for s, _ in order if sx[s] <= lanes[s]]
-        right = [s for s, _ in order if sx[s] > lanes[s]]
+        cx_of = {s: B.p(f"CH{chan[s]}.S")[0] for s, _ in servos}
+        left = [s for s, _ in order if sx[s] <= cx_of[s]]
+        right = [s for s, _ in order if sx[s] > cx_of[s]]
         lev = {}
-        y_hi, y_lo = 372, BY - 30
+        y_hi, y_lo = 350, 440
         for grp, rev in ((left, True), (right, False)):
-            seq = sorted(grp, key=lambda s: lanes[s], reverse=rev)                    # inner first = highest
+            seq = sorted(grp, key=lambda s: cx_of[s], reverse=rev)
             for i, s in enumerate(seq):
                 lev[s] = y_hi + i * (y_lo - y_hi) / max(1, max(len(left), len(right)) - 0.5)
         for s, lab in servos:
             S = Part(sx[s], ytop, 4.6)
             sg90(S)
-            text(sx[s], ytop - 118, lab[0], 15, "middle", "bold", "#263238")
+            text(sx[s], ytop - 118, lab[0], 14 if n > 6 else 15, "middle", "bold", "#263238")
             if len(lab) > 1 and lab[1]:
                 text(sx[s], ytop - 100, lab[1], 13, "middle", "normal", "#546e7a")
             e(f'<circle cx="{sx[s] + 30:.1f}" cy="{ytop - 40:.1f}" r="13" fill="#263238"/>')
             text(sx[s] + 30, ytop - 39.5, s, 12, "middle", "bold", "#fff")
             cx, cy = S.cable
-            gx, gy = B.p(f"{s}.G")
-            sx_, _ = B.p(f"{s}.S")
-            plug(gx - 1.6 * K, gy - 1.3 * K, (sx_ - gx) + 3.2 * K, 2.6 * K)
-            path = [(cx, cy), (cx, lev[s]), (lanes[s], lev[s]), (lanes[s], gy), (sx_ + 1.4 * K, gy)]
-            # the three wires end on G / VIN / S: draw the cable, then the contacts
-            servo_cable(path, offs=(5.2, 0.0, -5.2) if sx[s] <= lanes[s] else (-5.2, 0.0, 5.2),
-                        cols=(SV_G, SV_V, SV_S))
-            for col, c in (("G", SV_G), ("VIN", SV_V), ("S", SV_S)):
-                dot(*B.p(f"{s}.{col}"), c)
-            used.append(s)
+            gx, gy = B.p(f"CH{chan[s]}.G")
+            _, sy_ = B.p(f"CH{chan[s]}.S")
+            path = [(cx, cy), (cx, lev[s]), (gx, lev[s]), (gx, gy - 1.3 * K)]
+            servo_cable(path, offs=(5.2, 0.0, -5.2) if sx[s] <= gx else (-5.2, 0.0, 5.2), cols=(SV_G, SV_V, SV_S))
+            plug(gx - 1.5 * K, gy - 1.3 * K, 3.0 * K, sy_ - gy + 2.6 * K)
 
-    # ------------------------------------------------------------------ TT motors on M1..M4
-    motors = cfg.get("motors", [])
+    # ------------------------------------------------------------------ DRV8833 modules + TT motors
+    drvs = []
     if motors:
-        mx0 = 1100
-        y = 112
-        idx = 0
-        order = sorted(motors, key=lambda m: -MOT_U[m[0] + "+"])                       # M1 (right) first
-        for k, (ch, labels) in enumerate(order):
-            pp, pn = B.p(ch + "+"), B.p(ch + "-")
-            lv = BY - 26 - k * 30
-            xr = mx0 - 40 - k * 14
-            for j, lab in enumerate(labels):
-                Pm = Part(mx0 + 40, y, 3.0)
-                tt_motor(Pm)
-                text(mx0 + 40 + 66 * 3.0 + 12, y + 22, lab, 14, "start", "bold", "#263238")
-                text(mx0 + 40 + 66 * 3.0 + 12, y + 40, f"{ch}{' (parallel)' if len(labels) > 1 else ''}", 12.5,
-                     "start", "normal", "#546e7a")
-                a, b = Pm.pin["+"], Pm.pin["-"]
-                if j == 0:
-                    wire([pp, (pp[0], lv), (xr, lv), (xr, a[1]), a], M_RED, "bare", None, w=4.2)
-                    wire([pn, (pn[0], lv + 12), (xr - 8, lv + 12), (xr - 8, b[1]), b], M_BLK, "bare", None, w=4.2)
-                    first = (xr, a[1]), (xr - 8, b[1])
-                else:
-                    wire([first[0], (xr, a[1]), a], M_RED, None, None, w=4.2)
-                    wire([first[1], (xr - 8, b[1]), b], M_BLK, None, None, w=4.2)
-                    wp.joint(*first[0])
-                    wp.joint(*first[1])
-                    first = (xr, a[1]), (xr - 8, b[1])
-                y += 92
-                idx += 1
-            used.append(ch)
+        nmod = 1 if all(DRV_OF[ch][0] == 0 for ch, _ in motors) else 2
+        for k in range(nmod):
+            Pd = Part(1060, 470 + k * 240, 7.0)
+            drv8833(Pd, k + 1)
+            drvs.append(Pd)
+        # PCA PWM pins -> DRV inputs
+        wi = 0
+        for ch, _ in sorted(motors):
+            mod, pair = DRV_OF[ch]
+            ins = ("IN1", "IN2") if pair == "A" else ("IN3", "IN4")
+            for c, inn in zip(MOTOR_CH[ch], ins):
+                a = B.p(f"CH{c}.S")
+                b = drvs[mod].pin[inn]
+                col = IN_COL[wi % len(IN_COL)]
+                ly = 455 - wi * 9
+                lx = 1006 + wi * 5.5
+                wire([a, (a[0], ly), (lx, ly), (lx, b[1]), b], col, "dup", "dup", w=3.6, r=6)
+                text(a[0], ly - 8, f"{c}", 11, "middle", "bold", col)
+                wi += 1
+        # motors on the outputs
+        y = 120
+        rows = []
+        for ch, labels in sorted(motors):
+            mod, pair = DRV_OF[ch]
+            outs = ("OUT1", "OUT2") if pair == "A" else ("OUT3", "OUT4")
+            for lab in labels:
+                rows.append((ch, lab, mod, outs))
+        for j, (ch, lab, mod, outs) in enumerate(rows):
+            ym = 120 + j * 98 if len(rows) > 4 else 300 + j * 130
+            Pm = Part(1440, ym, 2.4, flip=True)
+            tt_motor(Pm)
+            text(1355, ym - 8, f"{lab}  ({ch})", 13.5, "middle", "bold", "#263238")
+            pa, pb = Pm.pin["+"], Pm.pin["-"]
+            oa, ob = drvs[mod].pin[outs[0]], drvs[mod].pin[outs[1]]
+            xa = 1206 + (j % 4) * 9
+            same = [r for r in rows[:j] if r[0] == ch]
+            if same:                                    # second motor of a parallel pair
+                k0 = rows.index(same[0])
+                xa0 = 1206 + (k0 % 4) * 9
+                wire([(xa0, pa[1]), pa], M_RED, None, None, w=3.8)
+                wire([(xa0 + 22, pb[1]), pb], M_BLK, None, None, w=3.8)
+                wire([(xa0, prev_a[k0][1]), (xa0, pa[1])], M_RED, None, None, w=3.8)
+                wire([(xa0 + 22, prev_b[k0][1]), (xa0 + 22, pb[1])], M_BLK, None, None, w=3.8)
+                wp.joint(xa0, prev_a[k0][1])
+                wp.joint(xa0 + 22, prev_b[k0][1])
+                text(1355, ym + 66, "in parallel with the motor above", 11.5, "middle", "normal", "#546e7a")
+            else:
+                wire([oa, (xa, oa[1]), (xa, pa[1]), pa], M_RED, "dup", None, w=3.8)
+                wire([ob, (xa + 22, ob[1]), (xa + 22, pb[1]), pb], M_BLK, "dup", None, w=3.8)
+            if j == 0:
+                prev_a, prev_b = {}, {}
+            prev_a[j], prev_b[j] = (xa, pa[1]), (xa + 22, pb[1])
+        text(1340, 1040, "Motor turns the wrong way? Swap its 2 wires.", 12.5, "middle", "normal", "#546e7a")
 
-    # ------------------------------------------------------------------ HC-SR04P on P1 / P2 (+ 3V3 / GND)
+    # ------------------------------------------------------------------ breakout + micro:bit
+    K2 = 7.0
+    BB = Part(330, 800, K2)
+    breakout(BB)
+    # I2C + logic power to the PCA9685 (bent-up pins at its left end)
+    conn = [("P19", 0, "SCL", SCL_C), ("P20", 0, "SDA", SDA_C), ("3V", 1, "VCC", V33), ("GND", 1, "GND", GND)]
+    for i, (bp_, k, pp_, col) in enumerate(conn):
+        a = BB.p(bp_, k)
+        b = B.p(pp_)
+        ly = 990 + i * 11
+        lx = 300 - i * 11
+        wire([a, (a[0], ly), (lx, ly), (lx, b[1]), b], col, "dup", "dup", w=3.8, r=7)
+    text(240, 650, "I2C:", 13, "end", "bold", "#37474f")
+    text(240, 668, "P19 → SCL", 12, "end", "normal", SCL_C)
+    text(240, 686, "P20 → SDA", 12, "end", "normal", SDA_C)
+
+    # ------------------------------------------------------------------ HC-SR04P
     if cfg.get("sonar"):
-        Ps = Part(70, 640, 5.0)
+        Ps = Part(40, 1075, 4.6)
         sr04(Ps)
-        text(70 + 22.5 * 5, 596, cfg["sonar"], 16, "middle", "bold", "#263238")
-        text(70 + 22.5 * 5, 616, "3.3 V version: HC-SR04P or RCWL-1601", 12.5, "middle", "normal", "#546e7a")
-        conn = [("VCC", "P8.3V3", V33), ("TRIG", "P1.P", TRIG), ("ECHO", "P2.P", ECHO), ("GND", "P0.G", GND)]
-        for i, (pin, dst, col) in enumerate(conn):
+        text(40 + 22.5 * 4.6, 1060, cfg["sonar"], 14, "middle", "bold", "#263238")
+        conn = [("VCC", "3V", 0, V33), ("TRIG", "P1", 0, TRIG), ("ECHO", "P2", 0, ECHO), ("GND", "GND", 0, GND)]
+        for i, (pin, dst, k, col) in enumerate(conn):
             a = Ps.pin[pin]
-            b = B.p(dst)
-            yk = 790 + i * 0 + (3 - i) * 0
-            lx = BX - 24 - (i * 14)
-            y_row = b[1]
-            pts = [a, (a[0], 800 + i * 16), (lx, 800 + i * 16), (lx, y_row), (b[0], y_row)]
-            wire(pts, col, "dup", None, w=4.2)
-            dot(*b, col)
-        used += ["P1", "P2"]
+            b = BB.p(dst, k)
+            ly = 1215 + i * 11
+            wire([a, (a[0], ly), (260 + i * 11, ly), (260 + i * 11, 1050 - i * 9), (b[0], 1050 - i * 9), b], col,
+                 "dup", "dup", w=3.8, r=7)
 
     # ------------------------------------------------------------------ line sensors
     for i, (pin, lab) in enumerate(cfg.get("line", [])):
-        Pt = Part(60, 940 + i * 92, 4.2)
+        yt = 775 + i * 88
+        Pt = Part(40, yt, 4.0)
         tcrt(Pt)
-        text(60 + 16 * 4.2, 940 + i * 92 - 12, f"TCRT5000 {lab}", 13.5, "middle", "bold", "#263238")
+        text(40 + 16 * 4.0, yt - 8, f"TCRT5000 line sensor {lab}", 12.5, "middle", "bold", "#263238")
         col = LINE_COL[i % len(LINE_COL)]
-        b = B.p(f"{pin}.P")
         a = Pt.pin["OUT"]
-        lx = BX - 80 - i * 14
-        wire([a, (lx, a[1]), (lx, b[1]), b], col, "dup", None, w=4.0)
-        dot(*b, col)
-        g3 = B.p(f"{pin}.3V3")
-        gg = B.p(f"{pin}.G")
-        dot(*g3, V33)
-        dot(*gg, GND)
-        a2, a3 = Pt.pin["VCC"], Pt.pin["GND"]
-        wire([a2, (a2[0] + 18, a2[1])], V33, "dup", None, w=3.6)
-        wire([a3, (a3[0] + 18, a3[1])], GND, "dup", None, w=3.6)
-        text(a2[0] + 24, a2[1], f"3V3 / GND from the {pin} row", 11.5, "start", "normal", "#546e7a")
-        used.append(pin)
+        b = BB.p(pin)
+        lx = 214 + i * 9
+        ly = 1088 + i * 9
+        wire([a, (lx, a[1]), (lx, ly), (b[0], ly), b], col, "dup", "dup", w=3.6, r=6)
+        for nm, c2 in (("VCC", V33), ("GND", GND)):
+            q = Pt.pin[nm]
+            wire([q, (q[0] + 14, q[1])], c2, "dup", None, w=3.0)
 
-    # ------------------------------------------------------------------ extra servo on a P header
-    if cfg.get("extra_servo"):
-        pin, lab, sub = cfg["extra_servo"]
-        S = Part(270, 1015, 4.6, rot=180)
-        sg90(S)
-        text(270, 1135, lab, 15, "middle", "bold", "#263238")
-        text(270, 1153, sub, 12.5, "middle", "normal", "#546e7a")
-        cx, cy = S.cable
-        b = B.p(f"{pin}.P")
-        wire([(cx + 5, cy), (cx + 5, 960), (BX - 120, 960), (BX - 120, b[1] + 0), b], SV_S, None, "dup", w=4.2)
-        dot(*b, SV_S)
-        used.append(pin)
-        S.cable_rv = (cx, cy), (cx - 5, cy)
+    # ------------------------------------------------------------------ AMS1117 regulator
+    Pa = Part(800, 860, 7.0)
+    ams(Pa)
+    text(800 + 7 * 7, 848, "AMS1117-3.3", 14, "middle", "bold", "#263238")
+    text(800 + 7 * 7, 830, "5 V → 3.3 V for the micro:bit", 11.5, "middle", "normal", "#546e7a")
+    o3, g3 = BB.p("3V", 2), BB.p("GND", 2)
+    wire([Pa.pin["OUT"], (Pa.pin["OUT"][0], 1035), (o3[0], 1035), o3], V33, "dup", "dup", w=3.8, r=7)
+    wire([Pa.pin["GND"], (Pa.pin["GND"][0], 1024), (g3[0], 1024), g3], GND, "dup", "dup", w=3.8, r=7)
 
     # ------------------------------------------------------------------ power
     Pb = Part(60, 1305, 3.0)
@@ -402,32 +461,41 @@ def draw(cfg, svg_path, png_path):
          "#263238")
     wire([bp, (bp[0] + 40, bp[1]), (bp[0] + 40, bot_tab[1] + 40), (bot_tab[0], bot_tab[1] + 40), bot_tab], BAT,
          None, None)
-    wire([top_tab, (top_tab[0], top_tab[1] - 26), (600, top_tab[1] - 26), (600, Pk.pin["IN+"][1]),
-          Pk.pin["IN+"]], BAT, None, None)
-    wp.tag(600, 1240, "7.4 V switched", BAT)
+    ysw = top_tab[1] - 26
+    wire([top_tab, (top_tab[0], ysw), (600, ysw), (600, Pk.pin["IN+"][1]), Pk.pin["IN+"]], BAT, None, "bare")
+    wp.tag(520, ysw, "7.4 V switched", BAT)
     wire([bn, (bn[0] + 60, bn[1]), (bn[0] + 60, 1500), (650, 1500), (650, Pk.pin["IN-"][1]), Pk.pin["IN-"]], GND,
-         None, None)
+         None, "bare")
     op, on = Pk.pin["OUT+"], Pk.pin["OUT-"]
-    pp, pn = B.p("PWR+"), B.p("PWR-")
-    xr = BX + 58 * K + 58
-    wire([op, (xr, op[1]), (xr, pp[1]), pp], V5, None, "bare")
-    wire([on, (xr + 18, on[1]), (xr + 18, pn[1]), pn], GND, None, "bare")
-    wp.tag(xr + 9, 1000, "5 V in", V5)
-    if cfg.get("extra_servo"):
-        (c_s, c_v) = S.cable_rv
-        jx, jy = xr, 1180
-        wire([c_v, (c_v[0], 1180), (jx, 1180)], SV_V, None, None, w=4.2)
-        wire([c_s, (c_s[0], 1196), (jx + 18, 1196)], SV_G, None, None, w=4.2)
-        wp.joint(jx, 1180)
-        wp.joint(jx + 18, 1196)
-        text(c_v[0] + 14, 1170, f"{lab} servo red / brown → 5 V / GND (solder to the buck output wires)", 12,
-             "start", "normal", "#546e7a")
+    tp, tn = B.p("T+"), B.p("T-")
+    x5, xg = 960, 978
+    wire([op, (x5, op[1]), (x5, 722), (tp[0], 722), tp], V5, "bare", "bare")
+    wire([on, (xg, on[1]), (xg, 740), (tn[0], 740), tn], GND, "bare", "bare")
+    wp.tag(x5, 1180, "5 V", V5)
+    ai, ag = Pa.pin["IN"], Pa.pin["GND"]
+    wire([(x5, 950), (ai[0] - 8, 950), (ai[0] - 8, ai[1] + 26), (ai[0], ai[1] + 26), ai], V5, None, "dup", w=3.8)
+    wp.joint(x5, 950)
+    wire([(xg, 965), (ag[0] + 8, 965), (ag[0] + 8, ag[1] + 30), (ag[0], ag[1] + 30), ag], GND, None, "dup", w=3.8)
+    wp.joint(xg, 965)
+    if drvs:
+        xv = 993
+        wire([(600, ysw), (600, ysw - 18), (xv, ysw - 18), (xv, 600)], BAT, None, None)
+        wp.joint(600, ysw)
+        for k, Pd in enumerate(drvs):
+            v, g = Pd.pin["VCC"], Pd.pin["GND"]
+            yl = v[1] + 22 + 4
+            wire([(xv, yl), (v[0], yl), v], BAT, None, "dup", w=4.0)
+            wire([(xg, yl + 14), (g[0], yl + 14), g], GND, None, "dup", w=4.0)
+            wp.joint(xv, yl)
+            wp.joint(xg, yl + 14)
+        wp.tag(xv, 1120, "7.4 V to the motor drivers", BAT)
 
     # micro:bit front view
     Pm = Part(1222, 1215, 4.4)
     microbit_front(Pm)
     text(1222 + 25.8 * 4.4, 1195, "BBC micro:bit V2 (front)", 16, "middle", "bold", "#263238")
-    text(1222 + 25.8 * 4.4, 1215 + 42 * 4.4 + 22, "plugs into the socket,", 12.5, "middle", "normal", "#546e7a")
+    text(1222 + 25.8 * 4.4, 1215 + 42 * 4.4 + 22, "stands in the breakout socket,", 12.5, "middle", "normal",
+         "#546e7a")
     text(1222 + 25.8 * 4.4, 1215 + 42 * 4.4 + 40, "display facing away from the board", 12.5, "middle", "normal",
          "#546e7a")
 
@@ -441,14 +509,16 @@ def draw(cfg, svg_path, png_path):
         for i, ln in enumerate(ylist):
             text(px + 20, y + 60 + i * 23, ln, 13.5, "start", "normal", "#37474f")
         y += h + 18
-    rows = [(BAT, "7.4 V battery + (after the switch)"), (GND, "GND / battery − / motor −"),
-            (V5, "5 V buck OUT+ → micro:Driver power +"), (V33, "3.3 V from the P-header (sensors)")]
-    if servos or cfg.get("extra_servo"):
-        rows += [(SV_G, "servo brown → G"), (SV_V, "servo red → VIN"), (SV_S, "servo orange → S")]
+    rows = [(BAT, "7.4 V battery + (after the switch)"), (GND, "GND / battery − (all GNDs are joined)"),
+            (V5, "5 V buck OUT+ → PCA9685 V+ terminal, AMS1117 IN"), (V33, "3.3 V (AMS1117 OUT, breakout 3V)"),
+            (SCL_C, "I2C clock: P19 → SCL"), (SDA_C, "I2C data: P20 → SDA")]
+    if servos:
+        rows += [(SV_G, "servo brown → GND row"), (SV_V, "servo red → V+ row"), (SV_S, "servo orange → PWM row")]
     if cfg.get("sonar"):
         rows += [(TRIG, "HC-SR04P TRIG ← P1"), (ECHO, "HC-SR04P ECHO → P2")]
     if motors:
-        rows += [(M_RED, "motor red → M+"), (M_BLK, "motor black → M−")]
+        rows += [(IN_COL[0], "PCA9685 PWM pin → DRV8833 IN (jumper wire)"), (M_RED, "motor red → OUT1 / OUT3"),
+                 (M_BLK, "motor black → OUT2 / OUT4")]
     for i, (pin, lab) in enumerate(cfg.get("line", [])):
         rows.append((LINE_COL[i % len(LINE_COL)], f"line sensor {lab} OUT → {pin}"))
     h = 50 + 26 * len(rows)
@@ -460,13 +530,16 @@ def draw(cfg, svg_path, png_path):
         text(x + 46, yy, txt, 13, "start", "normal", "#37474f")
     y += h + 18
     notes = ["1. Set the buck converter to 5.0 V with a multimeter BEFORE",
-             "    connecting it. Its output goes to the micro:Driver power",
-             "    terminal (3.5–5.5 V only!): it feeds servos, motors, micro:bit.",
-             "2. Servo plugs: brown on G, red on VIN, orange on S.",
-             "3. Sensors run on 3V3 from the P-header: micro:bit pins take",
-             "    3.3 V only - never 5 V.",
-             "4. Leave the board's own ON / OFF switch on ON.",
-             "5. Flash the .hex over USB (micro:bit top edge)."]
+             "    connecting it. 5 V feeds the servos (PCA9685 V+) and the",
+             "    AMS1117, which makes 3.3 V for the micro:bit and sensors.",
+             "2. Bend the PCA9685's two 6-pin end headers straight up with",
+             "    pliers, then plug the I2C jumpers on from above.",
+             "3. micro:bit pins take 3.3 V only - never 5 V.",
+             "4. Switch the robot OFF before plugging in the USB cable",
+             "    to flash the .hex (micro:bit top edge)."]
+    if motors:
+        notes += ["5. DRV8833: VCC from the switched battery (7.4 V). If your",
+                  "    module has an EEP / SLP / STBY pin, wire it to 3V."]
     notes += cfg.get("notes", [])
     h = 50 + 22 * len(notes)
     panel(px, y, pw, h, "IMPORTANT")

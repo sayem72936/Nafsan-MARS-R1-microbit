@@ -1,15 +1,16 @@
 // ============================================================================
 //  NAFSAN MARS R1 - micro:bit edition: 6-wheel rocker-bogie Mars rover, Bluetooth LE
 // ============================================================================
-//  Hardware : BBC micro:bit V2 on a DFRobot micro:Driver (DFR0548)
-//             6 TT gear motors on the 4 motor outputs:
+//  Hardware : BBC micro:bit V2 on a micro:bit breakout board + a PCA9685 16-channel servo board
+//             6 TT gear motors on the 4 motor outputs (2 x DRV8833 module):
 //               M1 = left front + left middle (in parallel)    M3 = left rear
 //               M2 = right front + right middle (in parallel)  M4 = right rear
 //             4 x MG90S steering servos: S1 FL  S2 FR  S3 RL  S4 RR
 //             2 x SG90 on the camera mast: S5 PAN (turns the head)  S6 TILT (looks up / down)
-//             HC-SR04P "eyes" in the mast head: TRIG -> P1, ECHO -> P2 (3V3 / GND from the headers)
+//             HC-SR04P "eyes" in the mast head: TRIG -> P1, ECHO -> P2 (3V / GND from the breakout)
 //             the micro:bit's own speaker = beeps and horn
-//             2 x 18650 -> switch -> 5 V 5 A buck -> micro:Driver power terminal
+//             2 x 18650 -> switch -> breakout power (micro:bit), 5 V 5 A buck -> PCA9685 V+ (servos)
+//             and battery -> DRV8833 VM (motors)
 //  Phone app: PhoneApp/NafsanMars_Controller.html (Web Bluetooth), or any
 //             Bluetooth UART app that sends the characters below + newline.
 //

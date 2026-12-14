@@ -147,7 +147,7 @@ def render_bed(title, parts, path):
 def main():
     os.makedirs(SINGLE, exist_ok=True)
     for f in os.listdir(OUT):
-        if f.endswith(".stl") or f.startswith("preview_"):
+        if (f.endswith(".stl") and f != "NAFSAN_electronics_carrier.stl") or f.startswith("preview_"):
             os.remove(os.path.join(OUT, f))
     P = g.print_parts()
     print("Single parts:")
